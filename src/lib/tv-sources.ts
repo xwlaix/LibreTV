@@ -21,6 +21,23 @@ import type { LiveSourceConfig, SourceConfig } from './types';
 
 export type TvSourcesMode = 'main' | 'adult' | 'lan';
 
+const START_MS = Date.now();
+/**
+ * 清单的「生成时间」必须**稳定**，否则每次请求 ETag 都变、If-None-Match 永远命中不了 304。
+ * 取 SOURCE_META_FILE 的 mtime（流水线更新它才会变）；没有该文件就用进程启动时间。
+ */
+function docTimestamp(): string {
+  const file = process.env.SOURCE_META_FILE;
+  if (file) {
+    try {
+      return new Date(fs.statSync(file).mtimeMs).toISOString();
+    } catch {
+      /* 文件读不到就退回启动时间 */
+    }
+  }
+  return new Date(START_MS).toISOString();
+}
+
 export interface TvSourceMeta {
   quality?: { landscape?: string; bitrateKbps?: number; score?: number };
   health?: { okStreak?: number; failStreak?: number; lastOk?: string | null; why?: string | null };
@@ -263,7 +280,7 @@ export function buildTvSourcesDoc(opts: { mode: TvSourcesMode; origin: string })
           ? 'LibreTV 成人源清单（默认不启用）'
           : 'LibreTV 源清单',
     version: 2,
-    generatedAt: new Date().toISOString(),
+    generatedAt: docTimestamp(),
     staleAfterMinutes: 720,
     counts,
     instance: {

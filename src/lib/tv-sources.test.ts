@@ -142,6 +142,21 @@ describe('buildTvSourcesDoc', () => {
     fs.unlinkSync(file);
   });
 
+  it('generatedAt 稳定（否则 ETag 每次都变，If-None-Match 永远不命中 304）', () => {
+    const file = path.join(os.tmpdir(), `libretv-meta-stable-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify([]));
+    process.env.SOURCE_META_FILE = file;
+    const a = buildTvSourcesDoc({ mode: 'main', origin: 'http://x' });
+    const b = buildTvSourcesDoc({ mode: 'main', origin: 'http://x' });
+    expect(a.generatedAt).toBe(b.generatedAt);
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+    const r1 = tvSourcesResponse(a, new Request('http://x/tv-sources.json'));
+    const r2 = tvSourcesResponse(b, new Request('http://x/tv-sources.json', { headers: { 'if-none-match': r1.headers.get('etag')! } }));
+    expect(r2.status).toBe(304);
+    delete process.env.SOURCE_META_FILE;
+    fs.unlinkSync(file);
+  });
+
   it('DEFAULT_ADULT_SOURCES 解析失败时整体忽略', () => {
     process.env.DEFAULT_ADULT_SOURCES = '{not json';
     expect(getEnvAdultSources()).toEqual([]);
