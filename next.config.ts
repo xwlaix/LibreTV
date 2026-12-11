@@ -22,6 +22,17 @@ const nextConfig: NextConfig = {
   env: { APP_VERSION: readAppVersion() },
   // 采集站/豆瓣等上游地址在运行时由用户配置，构建期无法枚举，关闭图片优化改用 <img>
   images: { unoptimized: true },
+  // TV 客户端用的源清单：对外暴露成 .json 路径（实现是 /api/tv-sources* 路由）
+  async rewrites() {
+    return [
+      { source: '/tv-sources.json', destination: '/api/tv-sources' },
+      { source: '/tv-sources-lan.json', destination: '/api/tv-sources-lan' },
+      { source: '/tv-adult-sources.json', destination: '/api/tv-adult-sources' },
+      { source: '/tv/sources.json', destination: '/api/tv-sources' },
+      { source: '/tv/sources-lan.json', destination: '/api/tv-sources-lan' },
+      { source: '/tv/adult-sources.json', destination: '/api/tv-adult-sources' },
+    ];
+  },
 };
 
 export default nextConfig;
