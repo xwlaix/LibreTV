@@ -71,6 +71,9 @@
 4. `ADULT_ALLOW_CIDRS` 命中（IPv4 CIDR 或单地址）。
 
 来源 IP 取 `x-forwarded-for` 第一段 → `x-real-ip` → `cf-connecting-ip`。
+**回环来源（127.0.0.0/8、`::1`）还要看 Host**：只有 Host 命中 `ADULT_LOCAL_HOSTS`
+（默认 `localhost,127.0.0.1,::1,192.168.31.102,172.17.0.1,172.22.0.1`）才放行 ——
+否则「经隧道/本机反代绕进来的公网请求」会被误判成局域网，导致成人清单泄漏。
 **直连且反代没带 XFF 时拿不到 IP，按"不是局域网"拒绝**（返回 403，body 带 `why` 说明）——
 这种情况请把实例放在会带 XFF 的反代后面，或用 token。
 

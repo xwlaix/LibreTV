@@ -85,6 +85,13 @@ describe('adultAllowed', () => {
     delete process.env.ADULT_LIST_TOKEN;
   });
 
+  it('回环来源必须配本地 Host（防隧道/反代绕过泄漏成人清单）', () => {
+    const local = new Headers({ 'x-forwarded-for': '127.0.0.1', host: '192.168.31.102:8300' });
+    const tunnel = new Headers({ 'x-forwarded-for': '127.0.0.1', host: 'tv.example.com' });
+    expect(adultAllowed(local, url()).ok).toBe(true);
+    expect(adultAllowed(tunnel, url()).ok).toBe(false);
+  });
+
   it('ADULT_ALLOW_CIDRS 白名单', () => {
     process.env.ADULT_ALLOW_CIDRS = '100.64.0.0/10';
     expect(adultAllowed(h('100.64.1.2'), url()).ok).toBe(true);

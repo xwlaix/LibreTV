@@ -134,6 +134,26 @@ export function inCidr(raw: string, cidr: string): boolean {
   return ((a & mask) >>> 0) === ((b & mask) >>> 0);
 }
 
+/** 回环地址（127.0.0.0/8 与 ::1）——这类来源可能是「经隧道/反代绕进来的公网请求」，要额外看 Host */
+export function isLoopbackIp(raw: string): boolean {
+  const ip = normalizeIp(raw);
+  if (!ip) return false;
+  if (ip.includes(':')) return ip.toLowerCase() === '::1' || ip.toLowerCase() === '0:0:0:0:0:0:0:1';
+  const n = ipv4ToInt(ip);
+  if (n === null) return false;
+  const b = ipv4ToInt('127.0.0.0');
+  return ((n & 0xff000000) >>> 0) === ((b! & 0xff000000) >>> 0);
+}
+
+/** 允许「回环来源」访问成人清单的 Host 白名单（ADULT_LOCAL_HOSTS，逗号分隔） */
+function localHostAllowed(headers: Headers): boolean {
+  const raw = process.env.ADULT_LOCAL_HOSTS;
+  const list = (raw ?? 'localhost,127.0.0.1,::1,192.168.31.102,172.17.0.1,172.22.0.1')
+    .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+  const host = (headers.get('host') || '').split(':')[0].replace(/^\[|\]$/g, '').toLowerCase();
+  return !!host && list.includes(host);
+}
+
 export function clientIp(headers: Headers): string {
   const xff = headers.get('x-forwarded-for');
   const first = xff?.split(',')[0]?.trim();
@@ -164,7 +184,13 @@ export function adultAllowed(headers: Headers, url: URL): { ok: boolean; why: st
       why: '无法确定来源 IP（直连且没有 x-forwarded-for）。请把实例放在会带 XFF 的反代后面，或用 ?k=<ADULT_LIST_TOKEN>',
     };
   }
-  if (isPrivateIp(ip)) return { ok: true, why: 'lan' };
+  if (isPrivateIp(ip)) {
+    // 回环来源 = 可能经隧道/本机反代绕进来的公网请求：必须 Host 也是本地地址，否则拒绝（防成人清单泄漏）
+    if (isLoopbackIp(ip) && !localHostAllowed(headers)) {
+      return { ok: false, why: '来源是回环地址但 Host 不是本地地址（疑似经隧道/反代绕过）' };
+    }
+    return { ok: true, why: 'lan' };
+  }
   const extra = (process.env.ADULT_ALLOW_CIDRS || '').split(',').map((s) => s.trim()).filter(Boolean);
   if (extra.some((c) => inCidr(ip, c))) return { ok: true, why: 'cidr' };
   return { ok: false, why: `来源 ${ip} 不是局域网` };
